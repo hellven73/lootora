@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync(__dirname+'/app.js','utf8');
+const listeners={};const el=()=>({innerHTML:'',textContent:'',append(){},remove(){},addEventListener(){},open:false,showModal(){this.open=true},close(){this.open=false}});
+const app=el(),dlg=el(),toasts=el(),data={},calls=[];
+const document={querySelector(s){return {'#app':app,'#dialog':dlg,'#toasts':toasts}[s]||null},createElement:el,documentElement:{dataset:{}},addEventListener(e,fn){listeners[e]=fn}};
+const db={auth:{async getSession(){return {data:{session:null}}},onAuthStateChange(){}},from(table){let filter={};let result={select(){return this},order(){return this},limit(){return this},eq(k,v){filter[k]=v;return this},then(done){return Promise.resolve(done({data:(data[table]||[]).filter(row=>Object.entries(filter).every(([k,v])=>row[k]===v)),error:null}))}};return result},channel(){return{on(){return this},subscribe(){return this}}},removeChannel(){},async rpc(name,args){calls.push({name,args});return{data:80,error:null}}};
+const ctx=vm.createContext({document,localStorage:{getItem(){return null},setItem(){}},window:{scrollTo(){},supabase:{createClient(){return db}}},console,URL,setTimeout(){},FormData:class{constructor(form){this.values=form.values}get(k){return this.values[k]}}});
+const run=x=>vm.runInContext(x,ctx);
+(async()=>{
+ vm.runInContext(source,ctx);await new Promise(r=>setImmediate(r));
+ data.lootora_games=run('VERIFIED');await run('refresh()');
+ assert.equal(run('connected'),true);assert.equal(run('games.length'),10);assert.match(app.innerHTML,/Live database/);assert.match(app.innerHTML,/No published posts yet/);
+ run('move("games")');assert.equal((app.innerHTML.match(/class="game-card"/g)||[]).length,10);
+ run('move("owner")');assert.match(app.innerHTML,/Owner access required/);
+ const id='f0000000-0000-4000-8000-000000000010';
+ data.lootora_members=[{user_id:id,joined_at:'2026-12-23'}];data.lootora_wallets=[{user_id:id,balance:80}];
+ data.lootora_ledger=[{user_id:id,delta:80,balance_after:80,reason:'Recognition',created_at:'2026-12-23'}];
+ run('user={id:"'+id+'"}');await run('refresh()');assert.equal(run('member'),true);assert.equal(run('isOwner'),false);
+ run('move("credits")');assert.match(app.innerHTML,/80 credits/);assert.match(app.innerHTML,/Recognition/);
+ data.lootora_owners=[{user_id:id}];await run('refresh()');run('move("owner")');assert.match(app.innerHTML,/Record credit adjustment/);
+ const button={disabled:false};await listeners.submit({target:{id:'credit-form',values:{member:id,delta:'100',reason:'Recognition'},querySelector(){return button}},preventDefault(){}});
+ assert.equal(calls[0].name,'lootora_adjust_credits');assert.equal(calls[0].args.p_delta,100);
+ assert.ok(!button.disabled);assert.match(app.innerHTML,/Audit log/);
+ data.lootora_posts=[{id:'p',game_id:'blox',title:'<script>bad</script>',description:'Approved information',category:'Item guide',created_at:'2026-12-23',status:'approved',author:id},{id:'p2',game_id:'blox',title:'Pending showcase',description:'Pending information',category:'Item guide',created_at:'2026-12-23',status:'pending',author:id}];await run('refresh()');run('move("market")');assert.match(app.innerHTML,/&lt;script&gt;bad&lt;\/script&gt;/);assert.doesNotMatch(app.innerHTML,/Pending showcase/);
+ console.log('PASS: connected UI rendering, verified catalogue, empty states, member credits, owner gate, RPC routing, escaped posts and pending visibility (mock client); actual authorization also tested in live database transaction.');
+})().catch(e=>{console.error(e);process.exit(1)});
