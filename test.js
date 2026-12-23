@@ -3,7 +3,7 @@ const source=fs.readFileSync(__dirname+'/app.js','utf8');
 const listeners={};const el=()=>({innerHTML:'',textContent:'',append(){},remove(){},addEventListener(){},open:false,showModal(){this.open=true},close(){this.open=false}});
 const app=el(),dlg=el(),toasts=el(),data={},calls=[];
 const document={querySelector(s){return {'#app':app,'#dialog':dlg,'#toasts':toasts}[s]||null},createElement:el,documentElement:{dataset:{}},addEventListener(e,fn){listeners[e]=fn}};
-const db={auth:{async getSession(){return {data:{session:null}}},onAuthStateChange(){}},from(table){let filter={};let result={select(){return this},order(){return this},limit(){return this},eq(k,v){filter[k]=v;return this},then(done){return Promise.resolve(done({data:(data[table]||[]).filter(row=>Object.entries(filter).every(([k,v])=>row[k]===v)),error:null}))}};return result},channel(){return{on(){return this},subscribe(){return this}}},removeChannel(){},async rpc(name,args){calls.push({name,args});return{data:80,error:null}}};
+const db={auth:{async getSession(){return {data:{session:null}}},onAuthStateChange(){},async signInWithPassword(creds){calls.push({name:'signInWithPassword',args:creds});return{data:{session:{user:{id:'test'}}},error:null}}},from(table){let filter={};let result={select(){return this},order(){return this},limit(){return this},eq(k,v){filter[k]=v;return this},then(done){return Promise.resolve(done({data:(data[table]||[]).filter(row=>Object.entries(filter).every(([k,v])=>row[k]===v)),error:null}))}};return result},channel(){return{on(){return this},subscribe(){return this}}},removeChannel(){},async rpc(name,args){calls.push({name,args});return{data:80,error:null}}};
 const ctx=vm.createContext({document,localStorage:{getItem(){return null},setItem(){}},window:{scrollTo(){},supabase:{createClient(){return db}}},console,URL,setTimeout(){},FormData:class{constructor(form){this.values=form.values}get(k){return this.values[k]}}});
 const run=x=>vm.runInContext(x,ctx);
 (async()=>{
@@ -12,6 +12,9 @@ const run=x=>vm.runInContext(x,ctx);
  assert.equal(run('connected'),true);assert.equal(run('games.length'),10);assert.match(app.innerHTML,/Live database/);assert.match(app.innerHTML,/No published posts yet/);
  run('move("games")');assert.equal((app.innerHTML.match(/class="game-card"/g)||[]).length,10);
  run('move("owner")');assert.match(app.innerHTML,/Owner access required/);
+ run('auth()');assert.match(dlg.innerHTML,/Continue as guest/);assert.match(dlg.innerHTML,/autocomplete="current-password"/);assert.doesNotMatch(dlg.innerHTML,/Create account|Register|new-password|minlength/);
+ const authButton={disabled:false};await listeners.submit({target:{id:'auth-form',values:{email:'test@example.invalid',password:'existing'},querySelector(){return authButton}},preventDefault(){}});
+ assert.equal(calls.shift().name,'signInWithPassword');assert.equal(authButton.disabled,false);
  const id='f0000000-0000-4000-8000-000000000010';
  data.lootora_members=[{user_id:id,joined_at:'2026-12-23'}];data.lootora_wallets=[{user_id:id,balance:80}];
  data.lootora_ledger=[{user_id:id,delta:80,balance_after:80,reason:'Recognition',created_at:'2026-12-23'}];
